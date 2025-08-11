@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>🐝 Echte Waben-Symmetrie — Überarbeitet</title>
+<style>
+  :root{
+    --bg1:#667eea;
+    --bg2:#764ba2;
+    --panel-bg: rgba(255,255,255,0.08);
+    --accent: #ffeb3b;
+    --gap: 12px;
+    --palette-size: 48px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font-family:var(--font);-webkit-font-smoothing:antialiased}
+  body{
+    display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,var(--bg1),var(--bg2));
+    color:#fff;padding:18px;
+  }
+
+  .app {
+    width:100%;
+    max-width:980px;
+    display:grid;
+    grid-template-columns: 320px 1fr;
+    gap:18px;
+    align-items:start;
+  }
+
+  @media (max-width:880px){
+    .app{grid-template-columns:1fr; padding-bottom:32px}
+  }
+
+  .panel {
+    background:var(--panel-bg);
+    border-radius:14px;
+    padding:14px;
+    box-shadow:0 8px 30px rgba(0,0,0,0.3);
+    backdrop-filter: blur(6px);
+  }
+
+  .header {text-align:center;margin-bottom:8px}
+  h1{margin:6px 0;font-size:1.25rem}
+  .sub{font-size:0.9rem;opacity:0.95}
+
+  /* Controls / Palette */
+  .controls {display:flex;flex-direction:column;gap:8px}
+  .palette {
+    display:flex;flex-wrap:wrap;gap:10px;
+  }
+  .color-btn{
+    width:var(--palette-size);height:var(--palette-size);
+    border-radius:12px;border:3px solid rgba(255,255,255,0.18);
+    display:flex;align-items:center;justify-content:center;
+    cursor:pointer;
+    transition:transform .15s ease, box-shadow .15s ease, border-color .15s;
+    user-select:none;
+  }
+  .color-btn.selected{
+    transform:scale(1.06);
+    border-color:var(--accent);
+    box-shadow:0 6px 18px rgba(0,0,0,0.35), 0 0 18px rgba(255,235,59,0.15);
+  }
+  .color-label{font-size:0.8rem;margin-left:6px}
+
+  .buttons {display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  button{
+    background:linear-gradient(45deg,#4CAF50,#2fa04a);
+    border:none;color:white;padding:10px 12px;border-radius:12px;cursor:pointer;font-weight:600;
+    box-shadow:0 6px 18px rgba(0,0,0,0.25);
+  }
+  button.secondary{
+    background:linear-gradient(45deg,#556, #445);
+  }
+
+  .info {font-size:0.85rem;margin-top:10px;opacity:0.95;line-height:1.3}
+
+  /* Board container */
+  .board-panel {
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+  }
+
+  .board-wrap {
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.12));
+    border-radius:14px;padding:10px;
+    display:flex;align-items:center;justify-content:center;min-height:320px;
+    width:100%;height:100%;
+    aspect-ratio:1/1; /* keeps square on wide screens, on small screens it will shrink */
+  }
+
+  /* overlay messages */
+  .toast {
+    position:fixed;left:50%;top:12%;
+    transform:translateX(-50%);padding:12px 18px;border-radius:12px;
+    background:linear-gradient(45deg,#4CAF50,#2fa04a);color:white;font-weight:700;
+    box-shadow:0 12px 30px rgba(0,0,0,0.45);z-index:9999;opacity:0;pointer-events:none;
+  }
+  .toast.show{opacity:1;pointer-events:auto;transition:opacity .25s ease}
+
+  /* Accessibility helper */
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+  /* small-screen tweaks */
+  @media (max-width:520px){
+    .palette{gap:8px}
+    --palette-size:40px;
+    .board-wrap{min-height:260px}
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <!-- Sidebar / Controls -->
+    <aside class="panel">
+      <div class="header">
+        <h1>🐝 Echte Waben-Symmetrie</h1>
+        <div class="sub">Tippe eine Farbe, dann die Wabe. Nochmals tippen löscht.</div>
+      </div>
+
+      <div class="controls">
+        <div>
+          <strong>Level</strong>
+          <div id="levelInfo" style="margin-top:6px;font-weight:700">1 — 3-fach Symmetrie</div>
+        </div>
+
+        <div style="margin-top:8px">
+          <strong>Farben</strong>
+          <div class="palette" id="colorPalette" aria-label="Farbpalette"></div>
+        </div>
+
+        <div class="buttons">
+          <button id="checkBtn">Lösung prüfen</button>
+          <button id="resetBtn" class="secondary">Neustart</button>
+          <button id="hintBtn" class="secondary">Tipp anzeigen</button>
+        </div>
+
+        <div class="info">
+          <div><strong>Spielidee</strong></div>
+          <div>Die roten Waben sind die Vorgabe. Ergänze das Muster so, dass es die vorgegebene radiale Symmetrie erfüllt.</div>
+          <div style="margin-top:8px"><strong>Bedienung (mobil & Desktop)</strong>: Tippe/Führe aus — auf Desktop funktioniert auch Maus/Klick & Tastatur (1-5 wählt Farben).</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Board -->
+    <section class="panel board-panel">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div style="font-weight:700">Spielbrett</div>
+        <div style="opacity:0.9">Radius: <span id="radiusLabel">4</span></div>
+      </div>
+
+      <div class="board-wrap panel" id="boardWrap">
+        <!-- SVG honeycomb wird hier eingefügt -->
+        <svg id="boardSvg" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" aria-label="Wabenspiel"></svg>
+      </div>
+
+    </section>
+  </div>
+
+  <div class="toast" id="toast">Richtig!</div>
+
+<script>
+/*
+  Überarbeitete Waben-Engine
+  - Flat-Top Hex Grid (axial coords)
+  - SVG Rendering (Polygon pro Hex)
+  - Exakte Diskrete Drehung (60°-Schritte) basierend auf Würfelkoord.
+  - Responsive Skalierung: berechnet hexSize so, dass kein Überlauf / Lücke entsteht.
+*/
+
+/* ---------- KONFIGURATION ---------- */
+const GRID_RADIUS = 4; // veränderbar
+const PLAYABLE_COLORS = ['blue','green','purple','orange','pink'];
+const COLOR_MAP = {
+  red: ['#ff6b6b','#e55039'],
+  blue: ['#4834d4','#3742fa'],
+  green: ['#00d2d3','#01a3a4'],
+  purple: ['#a55eea','#8854d0'],
+  orange: ['#fd9644','#fa8231'],
+  pink: ['#ff9ff3','#f368e0'],
+};
+const GIVEN_COLOR = 'red';
+const LEVELS = [
+  { fold:3, colors:2, density:0.15 }, // 1
+  { fold:3, colors:3, density:0.20 }, // 2
+  { fold:4, colors:3, density:0.15 }, // 3
+  { fold:4, colors:4, density:0.20 }, // 4
+  { fold:6, colors:4, density:0.15 }, // 5
+  { fold:6, colors:5, density:0.20 }, // 6
+];
+
+/* ---------- DOM ---------- */
+const boardSvg = document.getElementById('boardSvg');
+const colorPalette = document.getElementById('colorPalette');
+const checkBtn = document.getElementById('checkBtn');
+const resetBtn = document.getElementById('resetBtn');
+const hintBtn = document.getElementById('hintBtn');
+const toast = document.getElementById('toast');
+const levelInfoEl = document.getElementById('levelInfo');
+const radiusLabel = document.getElementById('radiusLabel');
+const boardWrap = document.getElementById('boardWrap');
+
+let currentLevel = 1;
+let selectedColor = PLAYABLE_COLORS[0];
+let hexGrid = []; // array of {q,r,index, playerColor, solutionColor, isGiven}
+let hexElements = new Map(); // index -> SVG polygon
+let isChecking = false;
+
+/* ---------- MATH / COORDS (Flat-Top) ---------- */
+/* axialToPixel with size = hexRadius (distance from center to corner)
+   Flat-top axial coords:
+     x = size * (3/2 * q)
+     y = size * (sqrt(3) * (r + q/2))
+*/
+function axialToPixel(q, r, size) {
+  const x = size * (1.5 * q);
+  const y = size * (Math.sqrt(3) * (r + q/2));
+  return { x, y };
+}
+
+/* cube rotation by k * 60deg around origin using integer cube coordinates
+   axial (q,r) -> cube (x=q, z=r, y=-x-z)
+   rotation 60deg clockwise: (x,y,z) -> (-z,-x,-y)
+   repeating k times applies this mapping k times.
+   Returns new axial { q, r } integers
+*/
+function rotateAxialBy60(q, r, k) {
+  // normalize k into 0..5
+  k = ((k % 6) + 6) % 6;
+  let x = q, z = r, y = -x - z;
+  for (let i = 0; i < k; i++) {
+    const nx = -z;
+    const ny = -x;
+    const nz = -y;
+    x = nx; y = ny; z = nz;
+  }
+  return { q: x, r: z };
+}
+
+/* ---------- GRID CREATION ---------- */
+function createHexGrid(radius){
+  hexGrid = [];
+  let idx = 0;
+  for (let q = -radius; q <= radius; q++){
+    for (let r = Math.max(-radius, -q - radius); r <= Math.min(radius, -q + radius); r++){
+      hexGrid.push({
+        q, r,
+        index: idx++,
+        playerColor: '',
+        solutionColor: '',
+        isGiven: false
+      });
+    }
+  }
+}
+
+/* helper to find hex by axial coords */
+function findHex(q, r){
+  return hexGrid.find(h => h.q === q && h.r === r);
+}
+
+/* ---------- PATTERN / SYMMETRY ---------- */
+function generatePattern({ fold, colors, density }){
+  // clear previous
+  hexGrid.forEach(h => {
+    h.solutionColor = '';
+    h.playerColor = '';
+    h.isGiven = false;
+  });
+
+  const availableColors = PLAYABLE_COLORS.slice(0, colors);
+  const cells = [...hexGrid];
+
+  // To make symmetric groups we pick base cells in a wedge (first sector)
+  const sectorAngle = 360 / fold; // not used numerically, fold used to rotate by k steps
+  // We'll iterate random order to get different patterns
+  shuffleArray(cells);
+
+  // For each cell, with probability density assign a color for the full orbit
+  for (const cell of cells){
+    // center is special: keep it empty sometimes or make given
+    if (cell.q === 0 && cell.r === 0) continue;
+    if (cell.solutionColor) continue; // already assigned via partner
+    if (Math.random() >= density) continue;
+
+    const isGiven = Math.random() < 0.5;
+    const color = isGiven ? GIVEN_COLOR : availableColors[Math.floor(Math.random() * availableColors.length)];
+
+    // apply to all rotations
+    for (let k = 0; k < fold; k++){
+      const rotated = rotateAxialBy60(cell.q, cell.r, k * (6 / fold)); 
+      // Explanation: rotating by (6/fold) increments yields fold sectors evenly distributed.
+      // Example fold=3 => k*(6/3)=k*2 => rotations by 0,120,240 deg (k*2*60°)
+      const partner = findHex(rotated.q, rotated.r);
+      if (partner && !partner.solutionColor) {
+        partner.solutionColor = color;
+        partner.isGiven = isGiven;
+        if (isGiven) partner.playerColor = color;
+      }
+    }
+  }
+
+  // Ensure a central seed occasionally
+  const center = findHex(0,0);
+  if (center && Math.random() < 0.35){
+    center.solutionColor = availableColors[Math.floor(Math.random() * availableColors.length)];
+    if (Math.random() < 0.5) { center.isGiven = true; center.playerColor = center.solutionColor; }
+  }
+}
+
+/* ---------- RENDERING (SVG) ---------- */
+function renderBoard(){
+  // Clear
+  boardSvg.innerHTML = '';
+  hexElements.clear();
+
+  if (!hexGrid.length) return;
+
+  // Build raw pixel coords with unit size = 1 (we'll scale to fit)
+  const unitSize = 1;
+  const pts = hexGrid.map(h => {
+    const p = axialToPixel(h.q, h.r, unitSize);
+    return { ...p, q: h.q, r: h.r, index:h.index };
+  });
+
+  // compute bounding extents considering hex radius = 1 (width=2,height=sqrt3)
+  const hexW = 2 * unitSize;
+  const hexH = Math.sqrt(3) * unitSize;
+
+  const minX = Math.min(...pts.map(p => p.x - unitSize));
+  const maxX = Math.max(...pts.map(p => p.x + unitSize));
+  const minY = Math.min(...pts.map(p => p.y - hexH/2));
+  const maxY = Math.max(...pts.map(p => p.y + hexH/2));
+
+  const totalW = maxX - minX;
+  const totalH = maxY - minY;
+
+  // compute available pixel size from container
+  const rect = boardWrap.getBoundingClientRect();
+  const availW = rect.width - 8; // small padding
+  const availH = rect.height - 8;
+
+  // scale factor (unit -> pixels)
+  const scale = Math.min(availW / totalW, availH / totalH) * 0.95;
+
+  // translation to center
+  const offsetX = (availW - totalW * scale) / 2 - minX * scale + 4;
+  const offsetY = (availH - totalH * scale) / 2 - minY * scale + 4;
+
+  // set SVG viewBox to exact pixel size for crispness
+  boardSvg.setAttribute('viewBox', `0 0 ${Math.max(availW,300)} ${Math.max(availH,300)}`);
+  boardSvg.style.width = '100%';
+  boardSvg.style.height = '100%';
+
+  // create defs for gradients
+  const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+  boardSvg.appendChild(defs);
+  Object.entries(COLOR_MAP).forEach(([k, colors]) => {
+    const id = `g-${k}`;
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
+    g.setAttribute('id', id);
+    g.setAttribute('x1','0%'); g.setAttribute('x2','100%');
+    g.setAttribute('y1','0%'); g.setAttribute('y2','100%');
+    colors.forEach((c, i) => {
+      const stop = document.createElementNS('http://www.w3.org/2000/svg','stop');
+      stop.setAttribute('offset', `${i*100}%`);
+      stop.setAttribute('stop-color', c);
+      g.appendChild(stop);
+    });
+    defs.appendChild(g);
+  });
+
+  // helper to compute polygon points for flat-top hex with size = unitSize scaled
+  function hexPolygonPoints(cx, cy, size) {
+    const pts = [];
+    for (let i = 0; i < 6; i++) {
+      const angle = Math.PI/180 * (60 * i); // start at 0deg => flat side at top
+      const x = cx + size * Math.cos(angle);
+      const y = cy + size * Math.sin(angle);
+      pts.push(`${x},${y}`);
+    }
+    return pts.join(' ');
+  }
+
+  // create group for hexes
+  const gHexes = document.createElementNS('http://www.w3.org/2000/svg','g');
+  boardSvg.appendChild(gHexes);
+
+  hexGrid.forEach(h => {
+    const raw = axialToPixel(h.q, h.r, unitSize);
+    const cx = raw.x * scale + offsetX;
+    const cy = raw.y * scale + offsetY;
+    const pixelSize = unitSize * scale;
+
+    const poly = document.createElementNS('http://www.w3.org/2000/svg','polygon');
+    poly.setAttribute('points', hexPolygonPoints(cx, cy, pixelSize));
+    poly.setAttribute('data-index', h.index);
+    poly.setAttribute('tabindex','0');
+    poly.style.stroke = 'rgba(255,255,255,0.15)';
+    poly.style.strokeWidth = Math.max(1, Math.round(scale * 0.06));
+    poly.style.cursor = h.isGiven ? 'not-allowed' : 'pointer';
+    poly.style.transition = 'transform 120ms ease, opacity 120ms ease';
+    poly.style.filter = 'drop-shadow(0 4px 8px rgba(0,0,0,0.35))';
+
+    // fill depending on player solution / given
+    const fillColor = h.playerColor || (h.isGiven ? h.solutionColor : '');
+    if (fillColor) {
+      poly.style.fill = `url(#g-${fillColor})`;
+      poly.style.opacity = 1;
+    } else {
+      poly.style.fill = 'rgba(255,255,255,0.06)';
+      poly.style.opacity = 1;
+    }
+
+    // mark given with stronger border
+    if (h.isGiven) {
+      poly.style.stroke = 'rgba(255,255,255,0.45)';
+      poly.style.strokeWidth = Math.max(1.5, Math.round(scale * 0.12));
+      // small highlight
+      const highlight = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      highlight.setAttribute('cx', cx); highlight.setAttribute('cy', cy);
+      highlight.setAttribute('r', Math.max(2, pixelSize * 0.12));
+      highlight.style.fill = 'rgba(255,255,255,0.9)';
+      highlight.style.opacity = 0.06;
+      gHexes.appendChild(highlight);
+    }
+
+    // center hex highlight if center and empty
+    if (h.q === 0 && h.r === 0 && !h.playerColor && !h.solutionColor) {
+      poly.style.fill = 'rgba(255,235,59,0.12)';
+    }
+
+    // events: click/touch
+    poly.addEventListener('click', (ev) => onCellClick(h.index, ev));
+    poly.addEventListener('touchend', (ev) => { ev.preventDefault(); onCellClick(h.index, ev); });
+    poly.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onCellClick(h.index, ev); }
+    });
+
+    gHexes.appendChild(poly);
+    hexElements.set(h.index, poly);
+  });
+
+  // draw optional symmetry lines (visual aid)
+  drawSymmetryLines();
+}
+
+/* ---------- SYMMETRY LINES ---------- */
+function drawSymmetryLines(){
+  // simple visual lines based on current level fold
+  const config = LEVELS[currentLevel - 1];
+  const fold = config.fold;
+  // remove previous lines
+  const existing = boardSvg.querySelectorAll('.sym-line');
+  existing.forEach(n => n.remove());
+
+  const rect = boardWrap.getBoundingClientRect();
+  const cx = rect.width / 2;
+  const cy = rect.height / 2;
+  const maxLen = Math.max(rect.width, rect.height) * 0.6;
+
+  for (let i = 0; i < fold; i++){
+    const angle = (360 / fold) * i;
+    const rad = Math.PI/180 * angle;
+    const x2 = cx + Math.cos(rad) * maxLen;
+    const y2 = cy + Math.sin(rad) * maxLen;
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1', cx); line.setAttribute('y1', cy);
+    line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+    line.classList.add('sym-line');
+    line.style.stroke = 'rgba(255,255,255,0.06)';
+    line.style.strokeWidth = 1;
+    line.style.pointerEvents = 'none';
+    boardSvg.appendChild(line);
+  }
+}
+
+/* ---------- INTERACTION ---------- */
+function onCellClick(index, ev){
+  if (isChecking) return;
+  const hex = hexGrid[index];
+  if (!hex || hex.isGiven) return;
+
+  // toggle selected color
+  if (hex.playerColor === selectedColor) {
+    hex.playerColor = '';
+  } else {
+    hex.playerColor = selectedColor;
+  }
+
+  updateHexVisual(hex);
+}
+
+/* update SVG polygon fill based on hex state */
+function updateHexVisual(hex){
+  const poly = hexElements.get(hex.index);
+  if (!poly) return;
+  const fillColor = hex.playerColor || (hex.isGiven ? hex.solutionColor : '');
+  if (fillColor) poly.style.fill = `url(#g-${fillColor})`;
+  else poly.style.fill = 'rgba(255,255,255,0.06)';
+}
+
+/* check solution */
+function checkSolution(){
+  if (isChecking) return;
+  isChecking = true;
+  let ok = true;
+  for (const h of hexGrid){
+    const sol = h.solutionColor || '';
+    const pl = h.playerColor || '';
+    if (sol !== pl) { ok = false; break; }
+  }
+
+  if (ok) {
+    showToast('Richtig! Weiter zum nächsten Level');
+    setTimeout(() => {
+      advanceLevel();
+      isChecking = false;
+    }, 900);
+  } else {
+    // animate wrong ones
+    const wrong = hexGrid.filter(h => !h.isGiven && (h.playerColor || '') !== (h.solutionColor || ''));
+    wrong.forEach(h => {
+      const poly = hexElements.get(h.index);
+      if (poly) {
+        poly.style.transform = 'scale(1.08)';
+        setTimeout(()=> poly.style.transform = 'scale(1)', 300);
+      }
+    });
+    showToast('Nicht ganz richtig — prüfe die falschen Waben');
+    setTimeout(()=>{ isChecking = false; }, 700);
+  }
+}
+
+/* ---------- UTIL ---------- */
+function showToast(text){
+  toast.textContent = text;
+  toast.classList.add('show');
+  setTimeout(()=> toast.classList.remove('show'), 1800);
+}
+
+function shuffleArray(a){
+  for (let i = a.length -1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i+1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+}
+
+/* keyboard shortcuts: 1..5 select colors; r reset; space check */
+window.addEventListener('keydown', (e) => {
+  if (e.key >= '1' && e.key <= '5') {
+    const idx = parseInt(e.key,10) - 1;
+    if (idx < PLAYABLE_COLORS.length) selectColor(PLAYABLE_COLORS[idx]);
+  } else if (e.key.toLowerCase() === 'r') {
+    generateLevel(currentLevel);
+  } else if (e.key === ' ') {
+    e.preventDefault();
+    checkSolution();
+  }
+});
+
+/* ---------- UI: Palette ---------- */
+function buildPalette(numColors){
+  colorPalette.innerHTML = '';
+  const colors = PLAYABLE_COLORS.slice(0, numColors);
+  colors.forEach((c,i) => {
+    const btn = document.createElement('div');
+    btn.className = 'color-btn';
+    btn.setAttribute('role','button');
+    btn.setAttribute('aria-label', c);
+    btn.tabIndex = 0;
+    btn.style.background = `linear-gradient(135deg, ${COLOR_MAP[c][0]}, ${COLOR_MAP[c][1]})`;
+    btn.addEventListener('click', () => selectColor(c));
+    btn.addEventListener('keydown', (ev) => { if(ev.key==='Enter' || ev.key===' ') selectColor(c); });
+    colorPalette.appendChild(btn);
+    if (i === 0) selectColor(c);
+  });
+}
+
+/* visually mark selected color */
+function selectColor(color){
+  selectedColor = color;
+  document.querySelectorAll('.color-btn').forEach(el => {
+    el.classList.toggle('selected', (el.getAttribute('aria-label') === color) || false);
+  });
+}
+
+/* advance level */
+function advanceLevel(){
+  currentLevel++;
+  if (currentLevel > LEVELS.length) {
+    currentLevel = 1;
+    showToast('🎉 Alle Level geschafft! Neustart bei Level 1');
+  }
+  generateLevel(currentLevel);
+}
+
+/* generate level */
+function generateLevel(level){
+  const config = LEVELS[level - 1];
+  levelInfoEl.textContent = `${level} — ${config.fold}-fach Symmetrie`;
+  radiusLabel.textContent = GRID_RADIUS;
+  createHexGrid(GRID_RADIUS);
+  generatePattern(config);
+  buildPalette(config.colors);
+  renderBoard();
+}
+
+/* hint button */
+hintBtn.addEventListener('click', () => {
+  const wrong = hexGrid.filter(h => !h.isGiven && (h.playerColor || '') !== (h.solutionColor || ''));
+  if (wrong.length === 0) {
+    showToast('Alle richtig platziert!');
+    return;
+  }
+  
+  // show one hint
+  const hint = wrong[Math.floor(Math.random() * wrong.length)];
+  const poly = hexElements.get(hint.index);
+  if (poly) {
+    const originalFill = poly.style.fill;
+    poly.style.fill = `url(#g-${hint.solutionColor})`;
+    poly.style.opacity = 0.6;
+    setTimeout(() => {
+      poly.style.fill = originalFill;
+      poly.style.opacity = 1;
+    }, 1500);
+  }
+  showToast('Tipp: Diese Wabe sollte ' + hint.solutionColor + ' sein');
+});
+
+/* event listeners */
+checkBtn.addEventListener('click', checkSolution);
+resetBtn.addEventListener('click', () => generateLevel(currentLevel));
+
+/* resize handler */
+window.addEventListener('resize', () => {
+  setTimeout(renderBoard, 100); // debounce
+});
+
+/* initial setup */
+generateLevel(currentLevel);
+</script>
+</body>
+</html>
